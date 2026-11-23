@@ -1,0 +1,4 @@
+pandas>=2.2
+pyarrow>=15
+py7zr>=0.20
+tabulate>=0.9

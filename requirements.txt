@@ -1,0 +1,19 @@
+# fca-project environment (Python >= 3.10)
+# Dataset reproduction (datasets/scripts/requirements.txt)
+pandas>=2.2
+pyarrow>=15
+py7zr>=0.20
+tabulate>=0.9
+# Data exploration notebook
+numpy
+scipy
+matplotlib
+seaborn
+jupyterlab
+ipykernel
+# Features, FCA and baselines (later phases)
+sqlglot
+scikit-learn
+lightgbm
+bitarray
+caspailleur
