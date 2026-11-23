@@ -20,7 +20,7 @@ Prepared 2026-11-17. All tables are derived from the public releases listed belo
 | --- | --- | --- | --- | --- | --- |
 | hbo_bench | [zinchse/hbo_bench](https://github.com/zinchse/hbo_bench) (HERO) | openGauss | 128 operator hint sets × dop {1,16,64} | 175 queries, 67,200 runs | Primary: Contexts 1 and 2 |
 | SPQD | [google/kepler](https://github.com/google/kepler) | PostgreSQL 13 + pg_hint_plan | RCE candidate plans (median 100 per template) | 87 templates, 4.29 M instances, 38.4 M executed cells | Parametric / second-DBMS check |
-| Eraser | [duoyw/Eraser](https://github.com/duoyw/Eraser) release v1.1–1.4 | PostgreSQL | Lero candidate plans (cardinality-scaled) | JOB/STATS/TPC-H, 12,714 plans with EXPLAIN ANALYZE | Comparison with Eraser on the same candidates |
+| Eraser | [duoyw/Eraser](https://github.com/duoyw/Eraser) release v1.1–1.4 | PostgreSQL | Lero candidate plans (cardinality-scaled) | JOB/STATS/TPC-H, 12,520 plans with EXPLAIN ANALYZE | Comparison with Eraser on the same candidates |
 | Lehmann et al. | [edualc/lqo_ml_perspective](https://github.com/edualc/lqo_ml_perspective) | PostgreSQL | Whole LQO (Bao, Balsa, Neo, LEON, HybridQO) | Per-query runtimes, fixed splits | Train/test splits; real LQO regression rates |
 
 ## Files and schemas
@@ -31,7 +31,7 @@ Prepared 2026-11-17. All tables are derived from the public releases listed belo
     - `hintset` 0–127; `off_<op>` = operator disabled (bit 6 = nestloop … bit 0 = seqscan); 0 = default plan.
     - `plan_id`: hash of the EXPLAIN JSON; many hint sets share a plan.
     - `planning_ms` (integer, from `hs_to_planning_time`), `est_total_cost`, `est_rows` from EXPLAIN.
-    - `exec_ms`: EXPLAIN ANALYZE `Total Runtime`; null when `timed_out` (runs were stopped at 2× default latency).
+    - `exec_ms`: EXPLAIN ANALYZE `Total Runtime`; null when `timed_out`. The upstream README gives the timeout as 2× the default latency, but 10.7 % of finished non-default runs exceed 2× (mostly for defaults under 100 ms), so treat 2× as a nominal lower bound for timeouts, not an upper bound for finished runs.
     - `rel_latency` = exec_ms / default_exec_ms; `label` ∈ {regression (≥1.2× or timeout), improvement (≤1/1.2), safe}.
 - `hbo_plans.jsonl.gz`: one line per distinct (benchmark, dop, query, plan_id) with `explain` and `explain_analyze` JSON.
 - `hbo_queries_sql.csv`: SQL text for JOB and SQ (from gregrahn/join-order-benchmark and BaoForPostgreSQL). TPC-H text is not included in the release.
@@ -50,6 +50,7 @@ Prepared 2026-11-17. All tables are derived from the public releases listed belo
 - `eraser_runs.parquet`: one row per plan; `candidate` 0 is the PostgreSQL default, others are Lero candidates.
     - `split`: `test` = `<bench>_test` files; `train` = `lero_<bench>4.log.training` (100 % of training data; files 1–3 are subsets).
     - `rel_latency` = exec_ms / default plan exec_ms.
+    - `instance`: occurrence number of a repeated query id (stats-train has 37 repeated ids); key = (benchmark, split, query, instance, candidate).
 - `eraser_plans.jsonl.gz`: full EXPLAIN ANALYZE JSON per plan.
 - `eraser_train_queries_sql.csv`: SQL for the training queries (test SQL is not in the release).
 
@@ -83,7 +84,7 @@ Prepared 2026-11-17. All tables are derived from the public releases listed belo
 | JOB | test | 113 | 1,095 | 41.1 % | 13.6 % |
 | JOB | train | 1,000 | 4,533 | 46.1 % | 6.8 % |
 | STATS | test | 141 | 772 | 30.4 % | 17.2 % |
-| STATS | train | 855 | 1,772 | 34.6 % | 24.4 % |
+| STATS | train | 855 | 1,652 | 34.1 % | 24.6 % |
 | TPC-H | test | 140 | 212 | 9.9 % | 17.5 % |
 | TPC-H | train | 700 | 1,162 | 15.7 % | 16.8 % |
 
@@ -101,7 +102,8 @@ Prepared 2026-11-17. All tables are derived from the public releases listed belo
 
 ## Caveats
 
+- Finished runs can exceed 2× default (up to ~16,700× for sub-millisecond defaults); relative latencies of very short queries are extreme, so report workload totals alongside per-query ratios.
 - hbo_bench timeouts hide exact latency; treat them as "regression" only.
 - SPQD timeouts are lower bounds; the first repetition sometimes has a higher timeout than later ones.
 - Eraser candidates come from Lero's cardinality scaling, not operator hints; Context 1 hint attributes become "candidate id / scaling" attributes there.
-- Stats-train in Eraser has 963 distinct query ids for 1,000 lines (duplicate ids in the release).
+- Stats-train has 963 distinct query ids for 1,000 lines; tables key them by `instance`.

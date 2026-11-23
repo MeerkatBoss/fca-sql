@@ -21,21 +21,26 @@ for b in ("job", "stats", "tpch"):
 rows = []
 with gzip.open(OUT / "eraser_plans.jsonl.gz", "wt") as po:
     for (b, split), f in files.items():
+        seen = {}  # stats-train repeats some query ids; number each occurrence
         for line in open(f):
             parts = line.rstrip("\n").split("#####")
             q = parts[0]
+            inst = seen[q] = seen.get(q, -1) + 1
             for i, p in enumerate(parts[1:]):
                 plan = json.loads(p)[0]
-                rows.append({"benchmark": b, "split": split, "query": q, "candidate": i,
+                rows.append({"benchmark": b, "split": split, "query": q, "instance": inst, "candidate": i,
                              "is_pg_default": i == 0,
                              "planning_ms": plan.get("Planning Time"),
                              "exec_ms": plan.get("Execution Time"),
                              "est_total_cost": plan["Plan"]["Total Cost"]})
-                po.write(json.dumps({"benchmark": b, "split": split, "query": q, "candidate": i, "plan": plan}) + "\n")
+                po.write(json.dumps({"benchmark": b, "split": split, "query": q, "instance": inst, "candidate": i,
+                                    "plan": plan}) + "\n")
 
 df = pd.DataFrame(rows)
-dflt = df[df.is_pg_default].set_index(["benchmark", "split", "query"]).exec_ms.rename("default_exec_ms")
-df = df.join(dflt, on=["benchmark", "split", "query"])
+key = ["benchmark", "split", "query", "instance"]
+dflt = df[df.is_pg_default].set_index(key).exec_ms.rename("default_exec_ms")
+assert dflt.index.is_unique, "one default plan per (query, instance)"
+df = df.join(dflt, on=key)
 df["rel_latency"] = df.exec_ms / df.default_exec_ms
 df.to_parquet(OUT / "eraser_runs.parquet", index=False)
 

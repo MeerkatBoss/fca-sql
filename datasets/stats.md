@@ -34,7 +34,7 @@ share of (query, dop) whose best hint set is >=1.2x faster:
 | ('job', 'test')    |       113 |               1095 |        0.411 |         0.136 |
 | ('job', 'train')   |      1000 |               4533 |        0.461 |         0.068 |
 | ('stats', 'test')  |       141 |                772 |        0.304 |         0.172 |
-| ('stats', 'train') |       855 |               1772 |        0.346 |         0.244 |
+| ('stats', 'train') |       855 |               1652 |        0.341 |         0.246 |
 | ('tpch', 'test')   |       140 |                212 |        0.099 |         0.175 |
 | ('tpch', 'train')  |       700 |               1162 |        0.157 |         0.168 |
 
