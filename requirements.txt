@@ -1,4 +1,4 @@
-# fca-project environment (Python >= 3.10)
+# fca-project environment (Python >= 3.11)
 # Dataset reproduction (datasets/scripts/requirements.txt)
 pandas>=2.2
 pyarrow>=15
