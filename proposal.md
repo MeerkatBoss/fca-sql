@@ -447,7 +447,7 @@ Context 1 describes each (query, hint set) pair only by facts available at plann
 
 - **Objects G:** pairs (q, h) for every training query q and non-default hint set h; in hbo\_bench 175 queries × 127 hint sets per dop setting (about 22,000 pairs per dop).
 - **Target:** relative latency r(q, h) = t(q, h) / t(q, default).
-  - Regression class G₊: r ≥ 1.2, including timeouts (hbo\_bench stops a run at 2× the default latency, so the label is known even when the time is not).
+  - Regression class G₊: r ≥ 1.2, including timeouts (the nominal hbo\_bench timeout is 2× the default latency, so a timed-out run is a regression even though its time is unknown).
   - Safe class G₋: r < 1.2.
   - Regression is the majority class (about 53% of pairs), so the guard rail is evaluated on the hint sets selectors actually propose, not on all pairs.
 - **Pairs with the same plan as the default** (2–16% depending on benchmark) are always safe and are removed before mining.
@@ -575,7 +575,7 @@ hbo\_bench is the primary dataset: it stores the plan and latency of every query
   - `hs_to_planning_time`: hint-set id → planning time.
   - `explain_plan_to_explain_analyze_plan`: serialized EXPLAIN plan → EXPLAIN ANALYZE JSON with actual rows and `Total Runtime`.
 - Hint-set ids are 7-bit masks over (NL, Merge, Hash, Bitmap, Index Only Scan, Index Scan, Seq Scan), highest bit = Nested Loop.
-- Execution stopped at 2× the default runtime, so a timed-out plan has a known label (slower than 2×) but an unknown exact runtime.
+- The nominal timeout is 2× the default runtime, so a timed-out plan has a known label but an unknown runtime. The limit was not applied uniformly: 10.7 % of finished non-default runs are slower than 2× default.
 - Many hint sets collapse to the same plan: on JOB, 43,392 (query, hint, dop) states produce only 7,692 distinct plans.
 - The `Oracle` class in the repository answers "plan / runtime for (query, hint set, dop)" lookups, and `query_explorer.py` prototypes exploration strategies.
 - All data were collected sequentially on an idle 128-core Kunpeng-920 server with warmed caches and frozen statistics.
