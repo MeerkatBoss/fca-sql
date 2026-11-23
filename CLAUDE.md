@@ -1,7 +1,5 @@
 # Claude Code instructions
 
-@PROJECT_INSTRUCTIONS.md
-
 ## Claude Science outputs
 
 - Claude Science artifacts live under `~/.claude-science/` (start Claude Code with `--add-dir ~/.claude-science` to read them).
@@ -9,7 +7,9 @@
 - Copy each result into `results/<YYYY-MM-DD>_<short-name>/`.
     - Include the reproducible script if the user downloaded it (artifact menu > Provenance > Code).
     - Check that the script runs with `.venv/bin/python` from the repository root, then fix paths if needed.
-- `request_<topic>.md` artifacts are change requests from Claude Science: apply the **Change**, run the **Check**, and report the outcome.
+- Change requests from Claude Science are `docs/requests/request_<topic>.md`: apply the **Change**, run the **Check**, and report the outcome.
+    - After applying one, move it to `docs/requests/done/` (create the folder if missing).
+- Claude Science edits small Markdown changes directly; review them with `git diff` before committing.
 
 ## Conventions
 
