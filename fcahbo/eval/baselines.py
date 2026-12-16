@@ -1,54 +1,44 @@
 from collections.abc import Iterable
 
 from fcahbo.eval.offline import Policy
-from fcahbo.io.hbo import HboRuns
+from fcahbo.workload import Workload, check_queries
 
 
 def best_global_hint_policy(
-    runs: HboRuns,
+    workload: Workload,
     train_queries: Iterable[str],
 ) -> Policy:
-    """Choose one hint set by total effective runtime on train only."""
-    queries = tuple(train_queries)
+    """Choose one candidate by total effective runtime on train only.
 
-    if not queries:
-        raise ValueError("Training query list is empty")
+    Requires every training query to have the same candidate set (true for
+    hbo_bench hint sets). Ties go to the candidate listed first.
+    """
+    queries = check_queries(workload, train_queries, "Training")
 
-    if len(set(queries)) != len(queries):
-        raise ValueError("Training query list contains duplicates")
+    order = workload.candidates(queries[0])
+    for query in queries[1:]:
+        if set(workload.candidates(query)) != set(order):
+            raise ValueError(
+                "best_global needs the same candidate set for every query"
+            )
 
-    unknown = set(queries) - set(runs.queries)
-    if unknown:
-        raise ValueError(
-            f"Unknown training queries: {sorted(unknown)}"
-        )
+    train = workload.frame.loc[workload.frame["query"].isin(queries)]
 
-    train = runs.frame.loc[
-        runs.frame["query"].isin(queries)
-    ].copy()
-
-    # Use the same timeout convention as OfflineEvaluator.
-    train["effective_exec_ms"] = train["exec_ms"].where(
-        ~train["timed_out"],
-        2.0 * train["default_exec_ms"],
-    )
-
-    if train["effective_exec_ms"].isna().any():
-        raise ValueError(
-            "Missing effective execution time in training data"
-        )
-
+    # Timeouts enter at their lower bound, as in OfflineEvaluator.
+    position = {candidate: i for i, candidate in enumerate(order)}
     scores = (
-        train.groupby("hintset")["effective_exec_ms"]
+        train["effective_ms"]
+        .groupby(train["candidate"].map(position))
         .sum()
-        .sort_index()
+        .reindex(range(len(order)))
     )
 
-    # sort_index makes tie-breaking deterministic:
-    # the lowest hintset wins.
-    best_hintset = int(scores.idxmin())
+    if scores.isna().any():
+        raise ValueError("Missing effective execution time in training data")
 
-    def policy(_query: str) -> tuple[int, int]:
-        return best_hintset, runs.dop
+    best = order[int(scores.to_numpy().argmin())]
+
+    def policy(_query: str):
+        return best
 
     return policy

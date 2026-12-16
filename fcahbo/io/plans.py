@@ -1,14 +1,13 @@
 import gzip
 import json
-
 import subprocess
-
 from pathlib import Path
 from typing import Any
-from fcahbo.io.hbo import HboRuns
 
-_DEFAULT_SIGNATURE_CACHE = {}
-_PLAN_CATALOG_CACHE = {}
+
+_DEFAULT_SIGNATURE_CACHE: dict = {}
+_PLAN_CATALOG_CACHE: dict = {}
+
 
 def logical_plan_signature(plan: dict[str, Any]) -> tuple:
     """Operators, relation, alias and ordered tree shape."""
@@ -23,79 +22,30 @@ def logical_plan_signature(plan: dict[str, Any]) -> tuple:
     )
 
 
-def load_default_signatures(
-    runs: HboRuns,
-    root: str | Path = "datasets/hbo_bench",
-) -> dict[str, tuple]:
-    """Load logical signatures for the adapter's default plans."""
-    defaults = runs.frame.loc[runs.frame["hintset"] == 0]
-    targets = set(zip(defaults["query"], defaults["plan_id"]))
+def _scope(runs) -> tuple[frozenset[str], frozenset[int]]:
+    """(benchmarks, dops) loaded by an hbo workload."""
+    return frozenset(runs.benchmarks), frozenset(int(d) for d in runs.dops)
 
-    signatures: dict[str, tuple] = {}
-    path = Path(root) / "hbo_plans.jsonl.gz"
 
-    plans_path = path
-    
-    stat = plans_path.stat()
-
-    cache_key = (
+def _cache_key(path: Path, runs) -> tuple:
+    stat = path.stat()
+    benchmarks, dops = _scope(runs)
+    return (
         str(path.resolve()),
+        benchmarks,
+        dops,
         stat.st_size,
         stat.st_mtime_ns,
     )
 
-    cached = _DEFAULT_SIGNATURE_CACHE.get(cache_key)
-    if cached is not None:
-        return cached.copy()
-
-    subprocess.run(
-        ["gzip", "-t", str(path)],
-        check=True,
-        capture_output=True,
-    )
-
-    with gzip.open(path, "rt") as source:
-        for line in source:
-            row = json.loads(line)
-
-            if (
-                row["benchmark"] != runs.benchmark
-                or row["dop"] != runs.dop
-            ):
-                continue
-
-            key = (row["query"], row["plan_id"])
-
-            if key in targets:
-                signatures[row["query"]] = logical_plan_signature(
-                    row["explain"]["Plan"]
-                )
-
-    missing = set(defaults["query"]) - set(signatures)
-
-    if missing:
-        raise ValueError(
-            f"Missing default plans: {sorted(missing)}"
-        )
-
-    _DEFAULT_SIGNATURE_CACHE[cache_key] = signatures
-
-    return signatures.copy()
 
 def load_plan_catalog(
-    runs: HboRuns,
+    runs,
     root: str | Path = "datasets/hbo_bench",
 ) -> dict[tuple[str, str], dict]:
+    """(query, plan_id) -> EXPLAIN root node, for the workload's benchmarks and dops."""
     path = Path(root) / "hbo_plans.jsonl.gz"
-    stat = path.stat()
-
-    cache_key = (
-        str(path.resolve()),
-        runs.benchmark,
-        runs.dop,
-        stat.st_size,
-        stat.st_mtime_ns,
-    )
+    cache_key = _cache_key(path, runs)
 
     cached = _PLAN_CATALOG_CACHE.get(cache_key)
     if cached is not None:
@@ -107,21 +57,53 @@ def load_plan_catalog(
         capture_output=True,
     )
 
+    benchmarks, dops = _scope(runs)
     catalog = {}
 
     with gzip.open(path, "rt") as source:
         for line in source:
             row = json.loads(line)
 
-            if (
-                row["benchmark"] != runs.benchmark
-                or row["dop"] != runs.dop
-            ):
+            if row["benchmark"] not in benchmarks or row["dop"] not in dops:
                 continue
 
-            key = (row["query"], row["plan_id"])
-            catalog[key] = row["explain"]["Plan"]
+            # plan_id hashes the full EXPLAIN JSON, so an identical plan at two
+            # dops maps to the same entry.
+            catalog[(row["query"], row["plan_id"])] = row["explain"]["Plan"]
 
     _PLAN_CATALOG_CACHE[cache_key] = catalog
-    
+
     return catalog.copy()
+
+
+def load_default_signatures(
+    runs,
+    root: str | Path = "datasets/hbo_bench",
+) -> dict[str, tuple]:
+    """Logical signature of every query's default plan (the workload default)."""
+    path = Path(root) / "hbo_plans.jsonl.gz"
+    cache_key = _cache_key(path, runs) + (getattr(runs, "default_dop", None),)
+
+    cached = _DEFAULT_SIGNATURE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached.copy()
+
+    catalog = load_plan_catalog(runs, root)
+    defaults = runs.frame.loc[runs.frame["is_default"]]
+
+    signatures: dict[str, tuple] = {}
+    missing = []
+
+    for query, plan_id in zip(defaults["query"], defaults["plan_id"]):
+        plan = catalog.get((query, plan_id))
+        if plan is None:
+            missing.append(query)
+        else:
+            signatures[query] = logical_plan_signature(plan)
+
+    if missing:
+        raise ValueError(f"Missing default plans: {sorted(missing)}")
+
+    _DEFAULT_SIGNATURE_CACHE[cache_key] = signatures
+
+    return signatures.copy()

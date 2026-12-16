@@ -4,63 +4,34 @@ import numpy as np
 import pandas as pd
 from lightgbm import LGBMRegressor
 
-from fcahbo.io.hbo import HboRuns
-
-
-Candidate = tuple[int, int]
+from fcahbo.features.tabular import HINT_FEATURES, hint_plan_features, uses_dop
+from fcahbo.policies import Candidate, CandidateContext
+from fcahbo.workload import Workload, check_queries
 
 
 class GbdtSelector:
-    """Rank hint sets by GBDT-predicted effective execution time."""
+    """Rank candidates by GBDT-predicted log effective execution time.
 
-    HINT_FEATURES = [
-        "off_nestloop",
-        "off_mergejoin",
-        "off_hashjoin",
-        "off_bitmapscan",
-        "off_indexonlyscan",
-        "off_indexscan",
-        "off_seqscan",
-    ]
+    Features are hint bits, planning time, root row estimate and the
+    same-plan flag (plus dop when several dops are loaded); no query features.
+    Timed-out training runs enter at their timeout lower bound.
+    """
+
+    HINT_FEATURES = list(HINT_FEATURES)
+    SCORE_KIND = "predicted_log1p_ms"
 
     def __init__(
         self,
-        runs: HboRuns,
+        workload: Workload,
         train_queries: Iterable[str],
     ) -> None:
-        queries = tuple(train_queries)
+        queries = check_queries(workload, train_queries, "Training")
 
-        if not queries:
-            raise ValueError("Training query list is empty")
-
-        if len(set(queries)) != len(queries):
-            raise ValueError(
-                "Training query list contains duplicates"
-            )
-
-        unknown = set(queries) - set(runs.queries)
-
-        if unknown:
-            raise ValueError(
-                f"Unknown training queries: {sorted(unknown)}"
-            )
-
-        self.runs = runs
+        self.workload = workload
         self.train_queries = frozenset(queries)
+        self.include_dop = uses_dop(workload.frame)
 
-        train = runs.frame.loc[
-            runs.frame["query"].isin(queries)
-        ].copy()
-
-        effective_ms = train["exec_ms"].where(
-            ~train["timed_out"],
-            2.0 * train["default_exec_ms"],
-        )
-
-        if effective_ms.isna().any():
-            raise ValueError(
-                "Missing effective execution time in training data"
-            )
+        train = workload.frame.loc[workload.frame["query"].isin(queries)]
 
         self.model = LGBMRegressor(
             n_estimators=100,
@@ -75,44 +46,43 @@ class GbdtSelector:
         )
 
         self.model.fit(
-            self._features(train),
-            np.log1p(effective_ms),
+            hint_plan_features(train, self.include_dop),
+            np.log1p(train["effective_ms"]),
         )
 
-    @classmethod
-    def _features(cls, frame: pd.DataFrame) -> pd.DataFrame:
-        features = frame[cls.HINT_FEATURES].astype(int).copy()
+        self._cache: dict[str, list[tuple[Candidate, CandidateContext]]] = {}
 
-        features["planning_ms_log"] = np.log1p(
-            frame["planning_ms"].clip(lower=0)
-        )
-        features["est_rows_log"] = np.log1p(
-            frame["est_rows"].clip(lower=0)
-        )
-        features["same_plan_as_default"] = frame[
-            "same_plan_as_default"
-        ].astype(int)
+    # Kept for code that calls GbdtSelector._features(frame) on one-dop data.
+    @staticmethod
+    def _features(frame: pd.DataFrame) -> pd.DataFrame:
+        return hint_plan_features(frame, include_dop=False)
 
-        return features
+    def rank_with_context(self, query: str) -> list[tuple[Candidate, CandidateContext]]:
+        if query not in self._cache:
+            group = self.workload.frame.loc[self.workload.frame["query"] == query]
+
+            if group.empty:
+                raise KeyError(f"Unknown query: {query!r}")
+
+            predicted = self.model.predict(
+                hint_plan_features(group, self.include_dop)
+            )
+            order = np.argsort(predicted, kind="stable")
+            candidates = group["candidate"].to_numpy()
+
+            self._cache[query] = [
+                (
+                    candidates[i],
+                    CandidateContext(
+                        rank=rank,
+                        score=float(predicted[i]),
+                        score_kind=self.SCORE_KIND,
+                    ),
+                )
+                for rank, i in enumerate(order)
+            ]
+
+        return list(self._cache[query])
 
     def rank(self, query: str) -> list[Candidate]:
-        group = self.runs.frame.loc[
-            self.runs.frame["query"] == query
-        ].sort_values("hintset")
-
-        if group.empty:
-            raise KeyError(f"Unknown query: {query!r}")
-
-        predicted = self.model.predict(
-            self._features(group)
-        )
-
-        order = np.argsort(predicted, kind="stable")
-
-        return [
-            (
-                int(group.iloc[i]["hintset"]),
-                self.runs.dop,
-            )
-            for i in order
-        ]
+        return [candidate for candidate, _ in self.rank_with_context(query)]
