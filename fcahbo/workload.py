@@ -58,6 +58,14 @@ REQUIRED_COLUMNS = (
 )
 
 
+class Unsupported(ValueError):
+    """A method cannot run on this workload or with this selector.
+
+    Runners skip the combination (and say so) instead of failing; any other
+    error is a real failure.
+    """
+
+
 @dataclass(frozen=True)
 class Outcome:
     """Recorded result of running one candidate for one query."""

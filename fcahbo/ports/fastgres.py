@@ -56,7 +56,7 @@ import numpy as np
 import pandas as pd
 
 from fcahbo.policies import Candidate, CandidateContext
-from fcahbo.workload import check_queries
+from fcahbo.workload import Unsupported, check_queries
 
 
 DEFAULT_FASTGRES_ROOT = "datasets/lqo_data/raw/FASTgres"
@@ -179,7 +179,7 @@ class FastgresSelector:
             sql = _load_sql(workload)
         missing = sorted(set(workload.queries) - set(sql))
         if missing:
-            raise ValueError(f"FASTgres needs SQL text; missing for {missing[:5]}")
+            raise Unsupported(f"FASTgres needs SQL text; missing for {missing[:5]}")
 
         if db_info is None:
             db_info = os.environ.get("FCAHBO_FASTGRES_DB_INFO")

@@ -12,6 +12,9 @@ Runs HERO's own code (zinchse/hero 9d267c1) on its own data layer: the hbo_bench
   and reproduces HERO's published random-split numbers.
 - no promised parameter -> empty ranking -> default plan (HERO's abstention).
 
+Benchmarks: JOB and SQ, as in HERO's paper; TPC-H raises ``Unsupported``
+(HERO's plan vectorization knows only JOB/SQ operators).
+
 Search settings follow HERO's paper/emulation notebook: ``LOCAL_DEF_DOP_SS`` when
 only dop 64 is loaded, ``LOCAL_SS`` when dops 1, 16 and 64 are loaded.
 
@@ -34,7 +37,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from fcahbo.policies import Candidate, CandidateContext
-from fcahbo.workload import check_queries
+from fcahbo.workload import Unsupported, check_queries
 
 
 DEFAULT_RAW = Path("datasets/lqo_data/raw")
@@ -93,6 +96,11 @@ class HeroSelector:
         hbo_root: str | Path | None = None,
     ) -> None:
         queries = check_queries(workload, train_queries, "Training")
+        if "TPCH" in getattr(workload, "benchmarks", ()):
+            raise Unsupported(
+                "HERO supports JOB and SQ only (hbo_bench/vectorization.py: "
+                "'works only for JOB and sample_queries'; TPC-H plans have other operators)"
+            )
         hero, wrappers, ss_module, default_hs, default_dop = _import_hero()
 
         if getattr(workload, "default_dop", None) != default_dop:

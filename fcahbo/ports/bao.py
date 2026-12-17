@@ -25,8 +25,10 @@ Offline setting (differs from the online system, by design of this project):
 
 Plan normalization (openGauss plans that Bao's TreeBuilder rejects):
 InitPlan/SubPlan children are dropped, BitmapAnd/BitmapOr pass through their
-first member. Plans that still fail (6 JOB plans with an empty ``Result`` leaf)
-are excluded from training and ranked last with score +inf.
+first member. Plans that still fail are excluded from training and ranked last
+with score +inf: 6 JOB plans with an empty ``Result`` leaf, and bitmap index
+scans whose index name contains no relation of the training plans (Bao's
+TreeBuilder rule; happens on SQ when a relation is absent from training).
 """
 
 from __future__ import annotations
@@ -122,6 +124,21 @@ def normalize_plan(node: dict[str, Any]) -> dict[str, Any]:
     return node
 
 
+def _relations(plans: list[dict]) -> list[str]:
+    """featurize.get_all_relations, longest first as TreeBuilder keeps them."""
+    names = set()
+
+    def walk(node):
+        if "Relation Name" in node:
+            names.add(node["Relation Name"])
+        for child in node.get("Plans", []):
+            walk(child)
+
+    for plan in plans:
+        walk(plan["Plan"])
+    return sorted(names, key=len, reverse=True)
+
+
 class _BaoModules:
     """Bao's server modules, imported once without leaking generic module names."""
 
@@ -194,16 +211,32 @@ class BaoSelector:
         train = self._arm_rows.loc[self._arm_rows["query"].isin(queries)]
         train = train.drop_duplicates(["query", "dop", "plan_id"])
 
-        plans, targets, self.skipped_training_plans_ = [], [], 0
+        # Relations Bao knows = "Relation Name" values of its training plans
+        # (featurize.get_all_relations); None while they are being collected.
+        self._relations: list[str] | None = None
+        self.unscorable_plans_ = 0
+
+        candidates = []
         for query, candidate, target in zip(
             train["query"], train["candidate"], train["effective_ms"]
         ):
             plan = self._bao_plan(query, candidate)
-            if plan is None:
-                self.skipped_training_plans_ += 1
-                continue
-            plans.append(plan)
-            targets.append(float(target))
+            if plan is not None:
+                candidates.append((plan, float(target)))
+
+        # A bitmap index scan is readable only if its index name contains a
+        # known relation, and the relations come from the kept plans: filter
+        # until nothing changes (Bao's fit would raise TreeBuilderError).
+        while True:
+            self._relations = _relations([plan for plan, _ in candidates])
+            kept = [(p, t) for p, t in candidates if self._tree_ok(p["Plan"])]
+            if len(kept) == len(candidates):
+                break
+            candidates = kept
+
+        plans = [plan for plan, _ in candidates]
+        targets = [target for _, target in candidates]
+        self.skipped_training_plans_ = len(train) - len(plans)
 
         if len(plans) < 2:
             raise ValueError("Bao needs at least two featurizable training plans")
@@ -227,6 +260,7 @@ class BaoSelector:
         return plan
 
     def _tree_ok(self, node: dict) -> bool:
+        """Whether Bao's TreeBuilder.plan_to_feature_tree accepts the tree."""
         f = self._featurize
         children = node.get("Plans", [])
         if len(children) == 1:
@@ -234,8 +268,21 @@ class BaoSelector:
         if f.is_join(node):
             return len(children) == 2 and all(self._tree_ok(c) for c in children)
         if f.is_scan(node):
-            return not children
+            return not children and self._relation_ok(node)
         return False
+
+    def _relation_ok(self, node: dict) -> bool:
+        """TreeBuilder.__relation_name would find a relation for this scan."""
+        if "Relation Name" in node:
+            return True
+        if node.get("Node Type") != "Bitmap Index Scan":
+            return False
+        name = node.get("Index Name", node.get("Relation Name"))
+        if name is None:
+            return False
+        if self._relations is None:
+            return True
+        return any(relation in name for relation in self._relations)
 
     # -------------------------------------------------------------- selector
 
@@ -257,10 +304,7 @@ class BaoSelector:
                 unique[key] = self._bao_plan(query, candidate)
 
         scorable = [k for k, p in unique.items() if p is not None]
-        predicted = {}
-        if scorable:
-            values = self.model.predict([unique[k] for k in scorable]).reshape(-1)
-            predicted = dict(zip(scorable, map(float, values)))
+        predicted = self._predict({k: unique[k] for k in scorable})
 
         scores = np.array([predicted.get(k, np.inf) for k in keys])
         order = np.argsort(scores, kind="stable")
@@ -279,6 +323,25 @@ class BaoSelector:
         ]
         self._cache[query] = ranked
         return list(ranked)
+
+    def _predict(self, plans: dict) -> dict:
+        """Predicted ms per key; a plan Bao's TreeBuilder rejects is left out (+inf)."""
+        if not plans:
+            return {}
+        keys = list(plans)
+        try:
+            values = self.model.predict([plans[k] for k in keys]).reshape(-1)
+            return dict(zip(keys, map(float, values)))
+        except self._featurize.TreeBuilderError:
+            pass
+
+        predicted = {}
+        for key in keys:  # isolate the plans Bao cannot read
+            try:
+                predicted[key] = float(self.model.predict([plans[key]]).reshape(-1)[0])
+            except self._featurize.TreeBuilderError:
+                self.unscorable_plans_ += 1
+        return predicted
 
     def rank(self, query: str) -> list[Candidate]:
         return [candidate for candidate, _ in self.rank_with_context(query)]

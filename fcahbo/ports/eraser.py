@@ -4,8 +4,10 @@ Runs Eraser's own code from a clone of duoyw/Eraser (c89b3f2), imported at run
 time (``FCAHBO_ERASER_ROOT``, default ``datasets/lqo_data/raw/Eraser``):
 
 - plans: ``RegressionFramework.Plan.PgPlan`` (via the framework's constructor),
-  after qualifying openGauss scan filters with their alias (``qualify_plan``),
-  the form PostgreSQL ``EXPLAIN VERBOSE`` prints and Eraser parses;
+  after qualifying openGauss scan filters with their alias, writing
+  constant-first comparisons column first, and removing openGauss's
+  ", (LLVM Optimized)" suffix (``qualify_plan``), so that Eraser's parser
+  reads column, operator and value as it does for PostgreSQL EXPLAIN VERBOSE;
 - per-plan training metric: ``lero_test.LeroTest._add_plan_metric``;
 - stage 2 (segment model): ``LeroRegressionFramework.build`` -> five
   ``AdaptivePlanGroup`` trees, and ``LeroRegressionFramework.evaluate`` for the
@@ -48,6 +50,7 @@ which Eraser's Lero module switches to float64 at import, is restored.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import sys
@@ -59,7 +62,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from fcahbo.policies import Candidate, CandidateContext, Decision, ranked_with_context
-from fcahbo.workload import check_queries
+from fcahbo.workload import Unsupported, check_queries
 
 
 DEFAULT_ERASER_ROOT = "datasets/lqo_data/raw/Eraser"
@@ -69,7 +72,7 @@ BETA_IMDB_LERO = 0.9  # RegressionFramework.utils.get_beta_params("lero", "imdb"
 _MODULES: dict = {}
 
 
-class IncompatibleSelector(ValueError):
+class IncompatibleSelector(Unsupported):
     """The selector does not give Eraser a score for every candidate."""
 
 
@@ -133,6 +136,31 @@ def _load(root: Path) -> SimpleNamespace:
     return modules
 
 
+def _train_statistics(modules):
+    """StatisticTrainJob that skips queries without SELECT columns (COUNT(*)).
+
+    Its ``_extract_project_cols`` indexes ``columns_dict["select"]``, which a
+    ``SELECT COUNT(*)`` query (27 SQ queries) lacks; Eraser already skips SQL it
+    cannot parse in the same function. Projection columns only feed shifted-SQL
+    generation for the live-database stage-1 measurement, not used offline.
+    """
+    from sql_metadata import Parser
+
+    base = modules.StatisticTrainJob
+
+    def has_select_columns(sql):
+        try:
+            return "select" in Parser(sql).columns_dict
+        except Exception:
+            return True  # let Eraser's own handling decide
+
+    class TrainStatistics(base):
+        def _extract_project_cols(self, sqls):
+            return super()._extract_project_cols([q for q in sqls if has_select_columns(q)])
+
+    return TrainStatistics
+
+
 class _OfflineShiftedManager:
     """Stage 1 without the live database: fixed delete switches, real unseen test."""
 
@@ -142,7 +170,7 @@ class _OfflineShiftedManager:
         self.statistic_test = None
 
     def build(self, plans, sqls):
-        train = self._modules.StatisticTrainJob("fcahbo_offline", "imdb")
+        train = _train_statistics(self._modules)("fcahbo_offline", "imdb")
         train.cache.enable = False  # never read or write Eraser's on-disk caches
         train.build(plans, sqls)
         self.statistic_test = self._modules.StatisticTest(train, *self.flags)
@@ -198,7 +226,7 @@ class EraserGuard:
             sql = _load_sql(workload)
         missing = [q for q in queries if q not in sql]
         if missing:
-            raise ValueError(f"Eraser needs SQL text; missing for {missing[:5]}")
+            raise Unsupported(f"Eraser needs SQL text; missing for {missing[:5]}")
 
         self._sql = sql
         self._columns: dict[str, dict[str, set[str]]] = {}
@@ -287,7 +315,7 @@ class EraserGuard:
     def _alias_columns(self, query: str) -> dict[str, set[str]]:
         if query not in self._columns:
             if query not in self._sql:
-                raise ValueError(f"Eraser needs SQL text for {query!r}")
+                raise Unsupported(f"Eraser needs SQL text for {query!r}")
             self._columns[query] = alias_columns(self._sql[query])
         return self._columns[query]
 
@@ -303,6 +331,11 @@ class EraserGuard:
             self._choices[query] = candidates[0]
             return candidates[0]
         predicts = [p["predict"] for p in plans]
+        if not math.isfinite(predicts[0]):
+            # The selector cannot score the default plan (Bao: unfeaturizable
+            # plan), so no pairwise comparison with it exists; Eraser falls back.
+            self._choices[query] = candidates[0]
+            return candidates[0]
         make = self.modules.PlanFactory.get_plan_instance
         objects = [make("pg", p) for p in plans]
 
@@ -371,12 +404,50 @@ def qualify_filter(condition: str, alias: str, columns: set[str]) -> str:
     return "".join(parts)
 
 
+# openGauss appends this to a condition it JIT-compiles; it is not part of the
+# predicate, and Eraser's parser would read it into the literal value.
+_OPENGAUSS_ANNOTATIONS = re.compile(r"(?:,\s*\(LLVM Optimized\))+\s*$")
+
+
+def strip_annotations(condition: str) -> str:
+    return _OPENGAUSS_ANNOTATIONS.sub("", condition)
+
+
+_FLIP = {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "=": "=", "<>": "<>"}
+_CONSTANT_FIRST = re.compile(
+    r"\(\s*(-?\d+(?:\.\d+)?)\s*(<=|>=|<>|<|>|=)\s*([A-Za-z_]\w*\.[A-Za-z_]\w*)\s*\)"
+)
+
+
+def commute_constants(condition: str) -> str:
+    """(1990 < t.year) -> (t.year > 1990): Eraser's parser expects column first.
+
+    openGauss keeps the operand order of the SQL (SQ writes ranges this way);
+    only numeric constants compared with a qualified column are rewritten.
+    """
+    parts = re.split(r"('(?:[^']|'')*')", condition)
+    for i in range(0, len(parts), 2):
+        parts[i] = _CONSTANT_FIRST.sub(
+            lambda m: f"({m.group(3)} {_FLIP[m.group(2)]} {m.group(1)})", parts[i]
+        )
+    return "".join(parts)
+
+
 def qualify_plan(node: dict, columns: dict[str, set[str]]) -> dict:
-    """Copy of a plan tree with every scan Filter qualified by the scan's alias."""
+    """Copy of a plan tree in the form Eraser parses (PostgreSQL EXPLAIN VERBOSE).
+
+    Scan filters are qualified by the scan's alias and written column first,
+    and openGauss's ", (LLVM Optimized)" suffix is removed from every condition.
+    """
     node = dict(node)
+    for key in ("Filter", "Join Filter", "Hash Cond", "Merge Cond", "Index Cond", "Recheck Cond"):
+        if isinstance(node.get(key), str):
+            node[key] = strip_annotations(node[key])
     alias = node.get("Alias")
     if alias and "Filter" in node:
-        node["Filter"] = qualify_filter(node["Filter"], alias, columns.get(alias.lower(), set()))
+        node["Filter"] = commute_constants(
+            qualify_filter(node["Filter"], alias, columns.get(alias.lower(), set()))
+        )
     if "Plans" in node:
         node["Plans"] = [qualify_plan(child, columns) for child in node["Plans"]]
     return node
