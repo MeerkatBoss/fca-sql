@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 
+# Dataset tables and sources: keep only the docs and scripts in git
 datasets/*
 !datasets/README.md
 !datasets/REPRODUCE.md
