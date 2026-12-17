@@ -1,0 +1,570 @@
+{
+  "minmax": {
+    "info_type": {
+      "id": [
+        1,
+        113
+      ]
+    },
+    "title": {
+      "episode_nr": [
+        1,
+        91821
+      ],
+      "production_year": [
+        1880,
+        2019
+      ]
+    }
+  },
+  "ranks": {
+    "cast_info": {
+      "note": {
+        "n": 715572,
+        "rank": {
+          "(executive producer)": 715570,
+          "(head writer)": 715546,
+          "(producer)": 715571,
+          "(story editor)": 715548,
+          "(story)": 715556,
+          "(voice)": 715568,
+          "(voice) (uncredited)": 715529,
+          "(voice: English version)": 715550,
+          "(voice: Japanese version)": 715532,
+          "(writer)": 715569,
+          "(written by)": 715564
+        }
+      }
+    },
+    "char_name": {
+      "name": {
+        "n": 3139743,
+        "rank": {
+          "Queen": 2418638
+        }
+      }
+    },
+    "comp_cast_type": {
+      "kind": {
+        "n": 4,
+        "rank": {
+          "cast": 0,
+          "complete": 1,
+          "complete+verified": 2,
+          "crew": 3
+        }
+      }
+    },
+    "company_name": {
+      "country_code": {
+        "n": 216,
+        "rank": {
+          "[de]": 211,
+          "[jp]": 210,
+          "[nl]": 203,
+          "[pl]": 188,
+          "[ru]": 194,
+          "[sm]": 11,
+          "[us]": 215
+        }
+      },
+      "name": {
+        "n": 224385,
+        "rank": {
+          "ABS-CBN": 216968,
+          "American Broadcasting Company (ABC)": 9911,
+          "British Broadcasting Corporation (BBC)": 28217,
+          "Columbia Broadcasting System (CBS)": 42418,
+          "DreamWorks Animation": 56331,
+          "Fox Network": 73662,
+          "Independent Television (ITV)": 93729,
+          "Metro-Goldwyn-Mayer (MGM)": 224370,
+          "National Broadcasting Company (NBC)": 133458,
+          "Paramount Pictures": 224365,
+          "Path\u00e9 Fr\u00e8res": 224191,
+          "Shout! Factory": 221751,
+          "Sony Pictures Home Entertainment": 224369,
+          "Universal Pictures": 224367,
+          "Universal TV": 201325,
+          "Warner Bros": 222663,
+          "Warner Home Video": 224374,
+          "YouTube": 213808
+        }
+      }
+    },
+    "company_type": {
+      "kind": {
+        "n": 4,
+        "rank": {
+          "distributors": 0,
+          "production companies": 2
+        }
+      }
+    },
+    "info_type": {
+      "info": {
+        "n": 113,
+        "rank": {
+          "bottom 10 rank": 60,
+          "height": 74,
+          "mini biography": 80,
+          "rating": 94,
+          "release dates": 95,
+          "top 250 rank": 106,
+          "trivia": 108,
+          "votes": 109
+        }
+      }
+    },
+    "keyword": {
+      "keyword": {
+        "n": 134170,
+        "rank": {
+          "10,000-mile-club": 33,
+          "alienation": 2656,
+          "based-on-comic": 8398,
+          "based-on-novel": 8461,
+          "based-on-play": 8476,
+          "blood": 11667,
+          "character-name-in-title": 19667,
+          "cigarette-smoking": 21851,
+          "claw": 22382,
+          "combat": 23800,
+          "computer-animation": 24394,
+          "death": 29166,
+          "dignity": 31006,
+          "dog": 32030,
+          "elmo": 35798,
+          "family-relationships": 39389,
+          "father-son-relationship": 39899,
+          "female-nudity": 40589,
+          "fight": 41168,
+          "friendship": 44805,
+          "gay": 45984,
+          "gore": 48208,
+          "hand-to-hand-combat": 50478,
+          "hardcore": 50840,
+          "hero": 52039,
+          "hospital": 54354,
+          "husband-wife-relationship": 55324,
+          "independent-film": 56513,
+          "jealousy": 58948,
+          "laser": 62687,
+          "lesbian-sex": 63774,
+          "loner": 65438,
+          "love": 66108,
+          "magnet": 67130,
+          "male-nudity": 67571,
+          "marriage": 68639,
+          "martial-arts": 68762,
+          "marvel-cinematic-universe": 68804,
+          "marvel-comics": 68806,
+          "mother-daughter-relationship": 73029,
+          "murder": 74057,
+          "nerd": 75978,
+          "nudity": 77663,
+          "number-in-title": 77725,
+          "one-word-title": 78892,
+          "oral-sex": 79248,
+          "police": 84771,
+          "revenge": 100004,
+          "second-part": 105060,
+          "sequel": 106010,
+          "sex": 106345,
+          "singer": 109045,
+          "singing": 109054,
+          "song": 111508,
+          "superhero": 116656,
+          "tv-special": 124669,
+          "violence": 127749,
+          "web": 129826
+        }
+      }
+    },
+    "kind_type": {
+      "kind": {
+        "n": 7,
+        "rank": {
+          "episode": 0,
+          "movie": 1,
+          "tv movie": 3,
+          "tv series": 4,
+          "video game": 5,
+          "video movie": 6
+        }
+      }
+    },
+    "link_type": {
+      "link": {
+        "n": 18,
+        "rank": {
+          "featured in": 3,
+          "features": 4,
+          "followed by": 5,
+          "follows": 6,
+          "referenced in": 7,
+          "references": 8
+        }
+      }
+    },
+    "movie_info": {
+      "info": {
+        "n": 2720930,
+        "rank": {
+          "20th Century Fox Studios - 10201 Pico Blvd., Century City, Los Angeles, California, USA": 2720650,
+          "Action": 2720904,
+          "Adult": 2720910,
+          "Adventure": 2720884,
+          "Animation": 2720900,
+          "Austria": 2720815,
+          "Biography": 2720867,
+          "Black and White": 2720925,
+          "Buenos Aires, Federal District, Argentina": 2720823,
+          "Bulgaria": 2720598,
+          "Color": 2720929,
+          "Comedy": 2720919,
+          "Crime": 2720893,
+          "Czechoslovakia": 2720715,
+          "Danish": 2720830,
+          "Denmark": 2720852,
+          "Desilu Studios - 9336 W. Washington Blvd., Culver City, California, USA": 2720707,
+          "Documentary": 2720918,
+          "Drama": 2720922,
+          "East Germany": 2720702,
+          "English": 2720928,
+          "Family": 2720898,
+          "Fantasy": 2720881,
+          "France": 2720911,
+          "French": 2720909,
+          "German": 2720912,
+          "Germany": 2720906,
+          "Hal Roach Studios - 8822 Washington Blvd., Culver City, California, USA": 2720573,
+          "Hong Kong": 2720813,
+          "Horror": 2720888,
+          "Italian": 2720886,
+          "Italy": 2720894,
+          "Japan": 2720907,
+          "LAB:FotoKem Laboratory, Burbank (CA), USA": 2720608,
+          "Los Angeles, California, USA": 2720879,
+          "MET:": 2720820,
+          "MET:300 m": 2720873,
+          "Malayalam": 2720703,
+          "Mexico": 2720889,
+          "Mono": 2720920,
+          "Mystery": 2720874,
+          "New York City, New York, USA": 2720868,
+          "Nigeria": 2720690,
+          "Norway": 2720710,
+          "Norwegian": 2720664,
+          "OFM:35 mm": 2720923,
+          "OFM:Live": 2720834,
+          "OFM:Video": 2720875,
+          "PCS:Digital Intermediate": 2720774,
+          "PCS:Spherical": 2720917,
+          "PFM:35 mm": 2720924,
+          "PFM:Video": 2720877,
+          "Paramount Studios - 5555 Melrose Avenue, Hollywood, Los Angeles, California, USA": 2720759,
+          "Poland": 2720778,
+          "Polish": 2720756,
+          "Portugal": 2720842,
+          "Portuguese": 2720880,
+          "RAT:1.33 : 1": 2720921,
+          "RAT:1.37 : 1": 2720897,
+          "RAT:1.66 : 1": 2720816,
+          "Revue Studios, Hollywood, Los Angeles, California, USA": 2720559,
+          "Romance": 2720903,
+          "Sci-Fi": 2720878,
+          "Short": 2720926,
+          "Silent": 2720915,
+          "South Korea": 2720781,
+          "Soviet Union": 2720812,
+          "Spain": 2720905,
+          "Sport": 2720862,
+          "Sweden": 2720836,
+          "Swedish": 2720810,
+          "Switzerland": 2720764,
+          "Tagalog": 2720822,
+          "Taiwan": 2720655,
+          "Thriller": 2720899,
+          "Turkey": 2720809,
+          "UK": 2720916,
+          "USA": 2720927,
+          "Universal Studios - 100 Universal City Plaza, Universal City, California, USA": 2720723,
+          "War": 2720850,
+          "Warner Brothers Burbank Studios - 4000 Warner Boulevard, Burbank, California, USA": 2720692,
+          "West Germany": 2720863,
+          "Western": 2720855,
+          "Yugoslavia": 2720797
+        }
+      }
+    },
+    "movie_info_idx": {
+      "info": {
+        "n": 146245,
+        "rank": {
+          "2.0": 146120,
+          "3.0": 146148,
+          "3.5": 146164,
+          "5.0": 146203,
+          "6.0": 146224,
+          "6.5": 146233,
+          "7.0": 146235,
+          "8.0": 146176,
+          "8.5": 146151,
+          "9.0": 145438
+        }
+      }
+    },
+    "name": {
+      "gender": {
+        "n": 3,
+        "rank": {
+          "f": 1,
+          "m": 2
+        }
+      },
+      "name_pcode_cf": {
+        "n": 23604,
+        "rank": {
+          "A2365": 20571,
+          "A5362": 23602,
+          "A6252": 22978,
+          "B6261": 23066,
+          "B6526": 23584,
+          "C52": 23512,
+          "D1614": 16297,
+          "E1524": 22781,
+          "E2163": 19985,
+          "J5252": 23601,
+          "L1214": 20985,
+          "L2": 23547,
+          "M6352": 23603,
+          "P5215": 18875,
+          "Q5325": 11731,
+          "R1632": 23598,
+          "R2425": 23121,
+          "R2632": 23588,
+          "R363": 15746,
+          "S1452": 21657,
+          "S3152": 23597,
+          "S5362": 23590,
+          "T5212": 20452,
+          "V4524": 22185,
+          "V4626": 17962,
+          "W4525": 23585
+        }
+      },
+      "name_pcode_nf": {
+        "n": 23262,
+        "rank": {
+          "A4163": 23255,
+          "A5136": 19483,
+          "B4532": 21354,
+          "B6514": 22647,
+          "B6563": 23205,
+          "C6231": 23258,
+          "C6435": 22898,
+          "D1316": 23189,
+          "D1352": 23156,
+          "D2313": 10612,
+          "E3261": 20890,
+          "F6362": 23222,
+          "F6521": 23250,
+          "F6523": 23217,
+          "F6524": 23215,
+          "F6525": 23245,
+          "G625": 22656,
+          "H4524": 21860,
+          "J2451": 22682,
+          "J513": 21251,
+          "J5141": 22726,
+          "J5163": 23177,
+          "J5216": 23213,
+          "J5245": 23173,
+          "J5262": 23220,
+          "J6362": 19934,
+          "K1524": 22555,
+          "L2125": 21279,
+          "L2525": 22921,
+          "M2423": 23183,
+          "M2563": 21724,
+          "M265": 22152,
+          "M3215": 21014,
+          "M6126": 20448,
+          "M6241": 23201,
+          "M6245": 23197,
+          "M6252": 23242,
+          "M6415": 19447,
+          "P3614": 22863,
+          "P3616": 23116,
+          "P3625": 23248,
+          "R1631": 23241,
+          "R1632": 23256,
+          "R1636": 23176,
+          "R2631": 23225,
+          "S2153": 16891,
+          "S4125": 22186,
+          "S5326": 22746,
+          "S6256": 22000,
+          "T5252": 23195,
+          "V2361": 23101,
+          "W4125": 23052,
+          "W4525": 22968,
+          "W5245": 16981
+        }
+      },
+      "surname_pcode": {
+        "n": 4672,
+        "rank": {
+          "C4": 4583,
+          "C62": 4625,
+          "C632": 4446,
+          "D5": 4637,
+          "F6": 4617,
+          "F63": 4526,
+          "G63": 4535,
+          "H2": 4657,
+          "L5": 4653,
+          "M245": 4505,
+          "S": 4602,
+          "S6": 4559
+        }
+      }
+    },
+    "person_info": {
+      "note": {
+        "n": 49992,
+        "rank": {
+          "Volker Boehm": 49945
+        }
+      }
+    },
+    "role_type": {
+      "role": {
+        "n": 12,
+        "rank": {
+          "actor": 0,
+          "actress": 1,
+          "cinematographer": 2,
+          "composer": 3,
+          "costume designer": 4,
+          "director": 5,
+          "editor": 6,
+          "miscellaneous crew": 8,
+          "producer": 9,
+          "production designer": 10,
+          "writer": 11
+        }
+      }
+    },
+    "title": {
+      "title": {
+        "n": 1483632,
+        "rank": {
+          "Shrek 2": 1418484
+        }
+      }
+    }
+  },
+  "wildcards": {
+    "aka_name": {
+      "max": 901343,
+      "name": {
+        "%a%": 674692
+      }
+    },
+    "cast_info": {
+      "max": 36244344,
+      "note": {
+        "%(producer)%": 1435439,
+        "%(uncredited)%": 1004570
+      }
+    },
+    "char_name": {
+      "max": 3140339,
+      "name": {
+        "%Sherlock%": 65
+      }
+    },
+    "comp_cast_type": {
+      "kind": {
+        "%complete%": 2,
+        "complete%": 2
+      },
+      "max": 4
+    },
+    "company_name": {
+      "max": 234997,
+      "name": {
+        "Lionsgate%": 10
+      }
+    },
+    "keyword": {
+      "keyword": {
+        "%sequel%": 30
+      },
+      "max": 134170
+    },
+    "link_type": {
+      "link": {
+        "%follow%": 2,
+        "%follows%": 1
+      },
+      "max": 18
+    },
+    "movie_companies": {
+      "max": 2609129,
+      "note": {
+        "%(1994)%": 8468,
+        "%(200%)%": 440138,
+        "%(Blu-ray)%": 7963,
+        "%(France)%": 39148,
+        "%(Japan)%": 48897,
+        "%(TV)%": 413698,
+        "%(USA)%": 487819,
+        "%(as Metro-Goldwyn-Mayer Pictures)%": 52,
+        "%(co-production)%": 17816,
+        "%(worldwide)%": 103199
+      }
+    },
+    "movie_info": {
+      "info": {
+        "USA:% 200%": 348788,
+        "USA:%200%": 387683
+      },
+      "max": 14835720,
+      "note": {
+        "%internet%": 10810
+      }
+    },
+    "name": {
+      "max": 4167491,
+      "name": {
+        "%An%": 163621,
+        "%Ang%": 15803,
+        "%Angel%": 12221,
+        "%B%": 536716,
+        "%Bert%": 5216,
+        "%Downey%Robert%": 2,
+        "%Tim%": 15502,
+        "%Yo%": 21066,
+        "%Yu%": 16079,
+        "B%": 343399,
+        "X%": 2664,
+        "Z%": 36174
+      },
+      "name_pcode_cf": {
+        "D%": 218546
+      }
+    },
+    "title": {
+      "max": 2528312,
+      "title": {
+        "%Kung%Fu%Panda%": 20,
+        "%Money%": 2286,
+        "Kung Fu Panda%": 15,
+        "Vampire%": 284
+      }
+    }
+  }
+}
