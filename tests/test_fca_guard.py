@@ -185,6 +185,13 @@ class MiningTest(unittest.TestCase):
         self.assertEqual(pos, [0b01])
         self.assertEqual(neg, [0b10])
 
+    def test_no_concept_can_exceed_block_size(self):
+        x = np.ones((2, 1), dtype=bool)
+        y = np.ones(2, dtype=bool)
+        for support, delta in [(3, 1), (1, 3)]:
+            with self.subTest(support=support, delta=delta):
+                self.assertEqual(concept_pool(x, y, support, delta), (0, []))
+
     def test_minimal_rules_drops_supersets(self):
         # The intent covering both columns is subsumed by column A alone.
         neg, pos = minimal_rules([set(), {0b11, 0b01}])

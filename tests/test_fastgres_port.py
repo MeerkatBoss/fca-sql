@@ -76,6 +76,18 @@ class FastgresSelectorTest(unittest.TestCase):
             ranked = self.selector.rank(query)
             self.assertEqual(ranked[0], (fastgres_to_hbo(self.selector.prediction(query)), 64))
 
+    def test_tied_probabilities_follow_native_prediction(self):
+        from unittest.mock import patch
+        import numpy as np
+
+        observer = next(v for v in self.selector.context_models.values() if not isinstance(v, int))
+        clf = observer.model
+        winner = int(clf.classes_[1])
+        with patch.object(clf, "predict_proba", return_value=np.array([[0.5, 0.5]])), \
+             patch.object(clf, "predict", return_value=np.array([winner])):
+            self.assertEqual(self.selector.prediction("qa"), winner)
+            self.assertEqual(self.selector.rank("qa")[0], (fastgres_to_hbo(winner), 64))
+
     def test_unseen_context_runs_default(self):
         self.assertEqual(self.selector.rank("qd"), [])
         self.assertEqual(self.selector.prediction("qd"), 63)

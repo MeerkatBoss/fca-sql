@@ -161,6 +161,17 @@ class GuardComparisonMetricsTest(unittest.TestCase):
         self.assertEqual(result["removed_regression"], 1.0)
         self.assertEqual(result["kept_benefit"], 0.5)
 
+    def test_rejects_unpaired_queries_in_either_table(self):
+        records = pd.DataFrame({
+            "query": ["q1", "q2"],
+            "default_ms": [100.0, 100.0],
+            "exec_ms": [100.0, 200.0],
+        })
+        subset = records.iloc[:1]
+        for bare, guarded in [(records, subset), (subset, records)]:
+            with self.assertRaisesRegex(ValueError, "different queries"):
+                guard_comparison_metrics(bare, guarded)
+
     def test_zero_baseline_denominators_return_nan(self):
         bare = pd.DataFrame({
             "query": ["q1"],

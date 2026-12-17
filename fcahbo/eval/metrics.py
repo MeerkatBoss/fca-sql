@@ -143,7 +143,7 @@ def guard_comparison_metrics(
         validate="one_to_one",
     )
 
-    if len(paired) != len(bare_records):
+    if len(paired) != len(bare_records) or len(paired) != len(guarded_records):
         raise ValueError(
             "Bare and guarded evaluations contain different queries"
         )

@@ -271,7 +271,13 @@ class FastgresSelector:
                 )
             encoded = m.evaluate.encode_query(context, features, m.d_types)
             proba = model.model.predict_proba(np.reshape(encoded, (1, -1)))[0]
-            order = np.argsort(-proba, kind="stable")  # argmax first, as predict()
+            order = np.argsort(-proba, kind="stable")
+            # Binary predict() can choose the second class at a 0.5 tie.
+            # Keep FASTgres's own prediction first, then probability order.
+            if len(order) > 1 and proba[order[0]] == proba[order[1]]:
+                winner = model.predict(encoded)
+                first = int(np.flatnonzero(model.model.classes_ == winner)[0])
+                order = np.r_[first, order[order != first]]
             ranked_hints = [(int(model.model.classes_[i]), 1.0 - float(proba[i])) for i in order]
 
         ranked = [

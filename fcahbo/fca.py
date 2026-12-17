@@ -177,6 +177,10 @@ def concept_pool(
     columns of ``train``; a positive extent regresses on all members, a
     negative extent is safe on all members.
     """
+    # Both support and delta stability are bounded by the block size.
+    if len(labels) < max(min_supp, min_delta):
+        return 0, []
+
     full = (1 << len(labels)) - 1
     pos = bits(labels)
     neg = full ^ pos
