@@ -1,6 +1,4 @@
 import unittest
-from unittest.mock import patch
-
 import pandas as pd
 
 from fcahbo.guards import UnseenFeatureGuard
@@ -21,6 +19,8 @@ def make_row(query, hintset, plan_id, same_plan=False):
     row = {
         "query": query,
         "hintset": hintset,
+        "candidate": (hintset, 64),
+        "is_default": hintset == 0,
         "plan_id": plan_id,
         "same_plan_as_default": same_plan,
         "est_rows": 100.0,
@@ -29,16 +29,19 @@ def make_row(query, hintset, plan_id, same_plan=False):
     return row
 
 
-class FakeRuns:
-    def __init__(self, frame):
-        self.frame = frame
-        self._lookup = frame.set_index(
-            ["query", "hintset"],
-            drop=False,
-        )
+class FakeWorkload:
+    """Minimal workload: frame, row() and plan() are all the guard uses."""
 
-    def get(self, query, hintset):
-        return self._lookup.loc[(query, hintset)]
+    def __init__(self, frame, catalog):
+        self.frame = frame
+        self._catalog = catalog
+        self._lookup = frame.set_index(["query", "hintset"], drop=False)
+
+    def row(self, query, candidate):
+        return self._lookup.loc[(query, candidate[0])]
+
+    def plan(self, query, candidate):
+        return self._catalog[(query, self.row(query, candidate)["plan_id"])]
 
 
 TRAIN_PLAN = {
@@ -83,8 +86,6 @@ class UnseenFeatureGuardTest(unittest.TestCase):
                 same_plan=True,
             ),
         ]
-        runs = FakeRuns(pd.DataFrame(rows))
-
         catalog = {
             ("train", "train-plan"): TRAIN_PLAN,
             ("test", "known-plan"): TRAIN_PLAN,
@@ -92,11 +93,8 @@ class UnseenFeatureGuardTest(unittest.TestCase):
             ("test", "unknown-default"): UNSEEN_PLAN,
         }
 
-        with patch(
-            "fcahbo.guards.load_plan_catalog",
-            return_value=catalog,
-        ):
-            return UnseenFeatureGuard(runs, ["train"])
+        workload = FakeWorkload(pd.DataFrame(rows), catalog)
+        return UnseenFeatureGuard(workload, ["train"])
 
     def test_known_plan_is_allowed(self):
         guard = self.make_guard()

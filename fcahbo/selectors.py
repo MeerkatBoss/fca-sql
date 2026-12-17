@@ -2,101 +2,96 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
-from fcahbo.io.hbo import HboRuns
+import numpy as np
+
 from fcahbo.io.plans import load_default_signatures
+from fcahbo.policies import Candidate, CandidateContext
+from fcahbo.workload import check_queries
 
 
-Candidate = tuple[int, int]
 PlanSignature = tuple
 
 
 class HeroLikeSelector:
-    """Reuse best train hints for the same logical default plan.
+    """Reuse best train candidates for the same logical default plan.
 
-    Simplified HERO-like baseline.
+    Simplified HERO-like baseline: for each training query take its fastest
+    finished candidate; a test query gets the candidates of training queries
+    with the same default-plan signature, best relative latency first, and
+    nothing (= default plan) otherwise. The score is the training relative
+    latency of the candidate.
     """
+
+    SCORE_KIND = "train_rel_latency"
 
     def __init__(
         self,
-        runs: HboRuns,
+        workload,
         train_queries: Iterable[str],
-        plan_root: str | Path = "datasets/hbo_bench",
+        plan_root: str | Path | None = None,
     ) -> None:
-        queries = tuple(train_queries)
+        queries = check_queries(workload, train_queries, "Training")
 
-        if not queries:
-            raise ValueError("Training query list is empty")
+        if plan_root is None:
+            plan_root = getattr(workload, "root", "datasets/hbo_bench")
 
-        if len(set(queries)) != len(queries):
-            raise ValueError(
-                "Training query list contains duplicates"
-            )
-
-        unknown = set(queries) - set(runs.queries)
-
-        if unknown:
-            raise ValueError(
-                f"Unknown training queries: {sorted(unknown)}"
-            )
-
-        self.runs = runs
+        self.workload = workload
         self.train_queries = frozenset(queries)
-        self._signatures = load_default_signatures(
-            runs,
-            plan_root,
+        self._signatures = load_default_signatures(workload, plan_root)
+
+        frame = workload.frame
+        observed: dict[PlanSignature, list[tuple[float, int, str, Candidate]]] = (
+            defaultdict(list)
         )
 
-        self._ranked_by_default_plan: dict[
-            PlanSignature,
-            list[Candidate],
-        ] = {}
-
-        observed: dict[
-            PlanSignature,
-            list[tuple[float, int, str]],
-        ] = defaultdict(list)
-
         for query in queries:
-            default = runs.default(query)
-            default_ms = float(default["exec_ms"])
+            group = frame.loc[frame["query"] == query]
+            finished = group.loc[~group["timed_out"]]
 
-            group = runs.frame.loc[
-                runs.frame["query"] == query
-            ]
-
-            finished = group.loc[
-                ~group["timed_out"] & group["exec_ms"].notna()
-            ]
-
-            best = finished.sort_values(
-                ["exec_ms", "hintset"],
-                kind="stable",
-            ).iloc[0]
+            # Frame order breaks ties: the first candidate wins.
+            best_position = int(np.argmin(finished["effective_ms"].to_numpy()))
+            best = finished.iloc[best_position]
+            order = workload.candidates(query).index(best["candidate"])
 
             observed[self._signatures[query]].append(
                 (
-                    float(best["exec_ms"]) / default_ms,
-                    int(best["hintset"]),
+                    float(best["effective_ms"]) / float(best["default_ms"]),
+                    order,
                     query,
+                    best["candidate"],
                 )
             )
 
+        self._ranked_by_default_plan: dict[
+            PlanSignature, list[tuple[Candidate, float]]
+        ] = {}
+
         for signature, rows in observed.items():
-            ranked: list[Candidate] = []
-            seen: set[Candidate] = set()
+            ranked: list[tuple[Candidate, float]] = []
+            seen: set = set()
 
-            for _rel_latency, hintset, _query in sorted(rows):
-                candidate = (hintset, runs.dop)
-
+            for rel_latency, _order, _query, candidate in sorted(
+                rows, key=lambda r: r[:3]
+            ):
                 if candidate not in seen:
-                    ranked.append(candidate)
+                    ranked.append((candidate, rel_latency))
                     seen.add(candidate)
 
             self._ranked_by_default_plan[signature] = ranked
 
-    def rank(self, query: str) -> list[Candidate]:
+    def rank_with_context(self, query: str) -> list[tuple[Candidate, CandidateContext]]:
         signature = self._signatures[query]
+        return [
+            (
+                candidate,
+                CandidateContext(
+                    rank=rank, score=rel_latency, score_kind=self.SCORE_KIND
+                ),
+            )
+            for rank, (candidate, rel_latency) in enumerate(
+                self._ranked_by_default_plan.get(signature, [])
+            )
+        ]
 
-        return list(
-            self._ranked_by_default_plan.get(signature, [])
-        )
+    def rank(self, query: str) -> list[Candidate]:
+        return [candidate for candidate, _ in self.rank_with_context(query)]
