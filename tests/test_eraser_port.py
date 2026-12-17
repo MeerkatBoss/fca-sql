@@ -10,6 +10,8 @@ from fcahbo.ports.eraser import (
     alias_columns,
     qualify_filter,
     qualify_plan,
+    commute_constants,
+    strip_annotations,
 )
 
 
@@ -54,6 +56,27 @@ class QualifyTest(unittest.TestCase):
             qualify_filter("(lower(title) = mi.info)", "t", {"title", "info"}),
             "(lower(t.title) = mi.info)",
         )
+
+    def test_strips_opengauss_llvm_annotation(self):
+        self.assertEqual(
+            strip_annotations("((production_year <= 2000)), (LLVM Optimized)"),
+            "((production_year <= 2000))",
+        )
+        self.assertEqual(strip_annotations("(a = 'x, (y)')"), "(a = 'x, (y)')")
+        plan = {"Node Type": "Seq Scan", "Alias": "t",
+                "Filter": "(production_year <= 2000), (LLVM Optimized)"}
+        self.assertEqual(
+            qualify_plan(plan, {"t": {"production_year"}})["Filter"],
+            "(t.production_year <= 2000)",
+        )
+
+    def test_constant_first_comparisons_are_commuted(self):
+        self.assertEqual(
+            commute_constants("((t.production_year <= 2015) AND (1990 < t.production_year))"),
+            "((t.production_year <= 2015) AND (t.production_year > 1990))",
+        )
+        self.assertEqual(commute_constants("(2.5 >= mi.x)"), "(mi.x <= 2.5)")
+        self.assertEqual(commute_constants("(t.a = '(1 < t.b)')"), "(t.a = '(1 < t.b)')")
 
     def test_qualify_plan_copies(self):
         plan = {"Node Type": "Hash Join", "Plans": [
@@ -149,6 +172,24 @@ class EraserGuardTest(unittest.TestCase):
         policy = GuardedPolicy(selector, guard, on_veto="next")
         for query in self.test:
             self.assertNotEqual(policy(query), selector.rank(query)[0])
+
+    def test_unscorable_default_falls_back_to_default(self):
+        from fcahbo.ports.eraser import EraserGuard
+
+        class InfDefault(TrueLatencySelector):
+            def rank_with_context(self, query):
+                ranked = super().rank_with_context(query)
+                if query == self.inf_query:
+                    ranked = [
+                        (c, CandidateContext(rank=ctx.rank, score=float("inf") if c == (0, 64) else ctx.score))
+                        for c, ctx in ranked
+                    ]
+                return ranked
+
+        selector = InfDefault(self.workload, 1)
+        selector.inf_query = self.test[0]
+        guard = EraserGuard(self.workload, self.train, selector, sql=self.sql)
+        self.assertEqual(guard.choice(self.test[0]), (0, 64))
 
     def test_requires_a_scored_default(self):
         from fcahbo.ports.eraser import EraserGuard

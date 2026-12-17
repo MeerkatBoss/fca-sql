@@ -7,7 +7,7 @@ from pathlib import Path
 from _hbo_synthetic import synthetic_raw
 
 from fcahbo.io.hbo import HboWorkload
-from fcahbo.ports.bao import normalize_plan, parse_arms
+from fcahbo.ports.bao import _relations, normalize_plan, parse_arms
 
 
 HEADER = """
@@ -84,6 +84,15 @@ class NormalizePlanTest(unittest.TestCase):
         self.assertEqual(len(plan["Plans"]), 2)  # input untouched
 
 
+class RelationsTest(unittest.TestCase):
+    def test_relations_longest_first(self):
+        plans = [{"Plan": {"Node Type": "Hash Join", "Plans": [
+            {"Node Type": "Seq Scan", "Relation Name": "title"},
+            {"Node Type": "Seq Scan", "Relation Name": "movie_info_idx"},
+        ]}}]
+        self.assertEqual(_relations(plans), ["movie_info_idx", "title"])
+
+
 def _plan(hintset):
     nested = not (hintset >> 6) & 1
     return {
@@ -101,10 +110,29 @@ def _plan(hintset):
     }
 
 
+def _bitmap_plan(index_name):
+    return {
+        "Node Type": "Aggregate", "Total Cost": 10.0, "Plan Rows": 1,
+        "Plans": [{
+            "Node Type": "Hash Join", "Total Cost": 5.0, "Plan Rows": 100,
+            "Plans": [
+                {"Node Type": "Seq Scan", "Relation Name": "a", "Total Cost": 1.0, "Plan Rows": 10},
+                {"Node Type": "Bitmap Heap Scan", "Relation Name": "b", "Total Cost": 2.0, "Plan Rows": 5,
+                 "Plans": [{"Node Type": "Bitmap Index Scan", "Index Name": index_name,
+                            "Total Cost": 1.0, "Plan Rows": 5}]},
+            ],
+        }],
+    }
+
+
 class FakePlanWorkload(HboWorkload):
     def plan(self, query, candidate):
         if query == "qc" and candidate[0] == 64:
             return {"Node Type": "Result", "Total Cost": 0.0, "Plan Rows": 1}
+        if query == "qd" and candidate[0] == 32:
+            return _bitmap_plan("idx_unknown")  # no training relation in the name
+        if query == "qd" and candidate[0] == 34:
+            return _bitmap_plan("a_pkey")       # "a" is a training relation
         return _plan(candidate[0])
 
 
@@ -113,7 +141,7 @@ class BaoSelectorTest(unittest.TestCase):
     def make(self, seed=0):
         from fcahbo.ports.bao import BaoSelector
 
-        workload = FakePlanWorkload(frame=synthetic_raw(queries=("qa", "qb", "qc"), dops=(64,)), dops=64)
+        workload = FakePlanWorkload(frame=synthetic_raw(queries=("qa", "qb", "qc", "qd"), dops=(64,)), dops=64)
         return BaoSelector(workload, ["qa", "qb"], arms="bao5", seed=seed)
 
     def test_ranks_only_arm_candidates_with_scores(self):
@@ -127,9 +155,20 @@ class BaoSelectorTest(unittest.TestCase):
         self.assertEqual(ranked[0][1].score_kind, "predicted_ms")
 
     def test_same_seed_same_model(self):
-        a = [ctx.score for _, ctx in self.make(seed=3).rank_with_context("qa")]
-        b = [ctx.score for _, ctx in self.make(seed=3).rank_with_context("qa")]
-        self.assertEqual(a, b)
+        # On a GPU, some sums run in varying order, so scores may differ in the
+        # last digits (about 1e-5 relative); rankings must still match.
+        a = self.make(seed=3).rank_with_context("qa")
+        b = self.make(seed=3).rank_with_context("qa")
+        self.assertEqual([c for c, _ in a], [c for c, _ in b])
+        for (_, x), (_, y) in zip(a, b):
+            self.assertAlmostEqual(x.score, y.score, delta=1e-3 * abs(x.score))
+
+    def test_bitmap_index_without_known_relation_is_ranked_last(self):
+        selector = self.make()
+        scores = {c: ctx.score for c, ctx in selector.rank_with_context("qd")}
+        self.assertTrue(math.isinf(scores[(32, 64)]))
+        self.assertFalse(math.isinf(scores[(34, 64)]))
+        self.assertEqual(selector.rank("qd")[-1], (32, 64))
 
     def test_unfeaturizable_plan_is_ranked_last(self):
         ranked = self.make().rank_with_context("qc")
