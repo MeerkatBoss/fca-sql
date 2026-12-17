@@ -14,7 +14,8 @@
 #   Eraser/             duoyw/Eraser @c89b3f2 (source only)
 #   FASTgres/           db-tu-dresden/FASTgres-PVLDBv16 @318d740
 #   join-order-benchmark/ gregrahn/join-order-benchmark @a396036 (JOB SQL)
-# and datasets/hbo_bench/hbo_queries_sql.csv (JOB + SQ SQL text).
+# and datasets/hbo_bench/hbo_queries_sql.csv (JOB + SQ SQL text),
+#     datasets/hero/hero_splits.csv (HERO's published train/test splits).
 set -euo pipefail
 
 RAW="$(mkdir -p "${1:-datasets/lqo_data/raw}" && cd "${1:-datasets/lqo_data/raw}" && pwd)"
@@ -46,6 +47,12 @@ if [ ! -f datasets/hbo_bench/hbo_queries_sql.csv ]; then
       datasets/hbo_bench/hbo_queries_sql.csv
 fi
 
+echo "== HERO's published splits"
+if [ ! -f datasets/hero/hero_splits.csv ]; then
+  "$PY" -I datasets/scripts/hero_splits.py "$RAW/hero" datasets/hbo_bench/hbo_runs.parquet \
+      datasets/hero/hero_splits.csv
+fi
+
 echo "== HERO: processed hbo_bench data"
 if [ ! -d "$RAW/hbo_root/data/processed/JOB" ]; then
   mkdir -p "$RAW/hbo_raw_extracted" "$RAW/hbo_root/data/processed"
@@ -61,4 +68,4 @@ for bench in ['JOB', 'sample_queries', 'tpch_10gb']:
 " "$RAW/hero_deps/hbo_bench" "$RAW/hbo_raw_extracted" "$RAW/hbo_root/data/processed")
 fi
 
-echo "Done. Check with: python scripts/validate_hero_port.py && python -m pytest -q tests"
+echo "Done. Check with: python -m pytest -q tests && python scripts/validate_hero_port.py"
