@@ -1,0 +1,145 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Regression guards by selector</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#152f40;font:15px/1.5 system-ui}main{max-width:1480px;margin:auto;padding:24px 3%}h1{font-size:clamp(25px,3vw,40px);margin:4px 0;letter-spacing:-.04em}h2{font-size:21px;margin:12px 0 6px}h3{margin:5px 0 12px;font-size:15px}p{max-width:1000px;margin:7px 0 14px}small,.note{color:#496471;font-size:13px}b.tag{color:#007667;font-size:12px;letter-spacing:.14em}nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:15px 0}select,button{padding:9px 13px;border:1px solid #bdcdd2;border-radius:6px;background:white;color:inherit;font:inherit;cursor:pointer}button.active{background:#153a51;color:white}section,article,details{background:white;border:1px solid #dce5e7;padding:15px;border-radius:9px;margin:10px 0}summary{cursor:pointer;font-weight:650}details p{max-width:100ch} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:12px}article{margin:0}.scroll{overflow:auto;max-height:76vh}table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px 10px;border-bottom:1px solid #e6ecef;background:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0;white-space:nowrap;z-index:1}th{position:sticky;top:0;background:#edf2f4;min-width:106px;z-index:2;cursor:pointer;vertical-align:bottom}th:first-child{z-index:3}.best{background:#d8f4e7;color:#045847;font-weight:bold}tr:hover td{background:#fff4d8}.bench td{background:#eaf1fa}.bar{display:grid;grid-template-columns:68px 1fr 83px;align-items:center;gap:6px;font-size:12px;font-variant-numeric:tabular-nums;margin:4px 0}.bar span:last-child{text-align:right}.track{position:relative;height:13px;background:#f3f5f6}.track i{position:absolute;height:100%}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:13px;margin:12px 0}.dot{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:50%}svg{width:100%;display:block}svg text{font:11px system-ui;fill:#3b5363}circle{cursor:pointer}#tip{position:fixed;max-width:400px;max-height:65vh;overflow:auto;background:#102e40;color:white;white-space:pre-line;font-size:12px;padding:10px;border-radius:6px;pointer-events:none;z-index:9}code{color:#00685e}ul{max-width:100ch}
+.eq{background:#edf5f5;padding:12px 16px;margin:10px 0;line-height:1.9;font:17px/1.9 Georgia,serif} [hidden]{display:none!important}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px} #view{margin-bottom:20px} .scroll{max-height:68vh} </style><main>
+
+<b class="tag">HBO BENCH &nbsp; / &nbsp; JOB + SQ &nbsp; / &nbsp; FIVE FOLDS</b>
+<h1>Regression guards by selector</h1>
+<nav><label>Selector <select id="selector"><option>Bao</option><option>HERO</option><option>FASTgres</option></select></label>
+<label>Holdout <select id="split"><option value="family">Query family</option><option value="query">Individual query</option></select></label>
+<label>DOP <select id="dop"><option>1</option><option>16</option><option>64</option></select></label>
+<label>Arm menu <select id="menu"><option value="Stock5">Stock 5</option><option value="Stock8">Stock 8</option><option value="Learned8">Learned 8</option><option value="Stock26" selected>Stock 26</option></select></label>
+
+<label>Experiment <select id="mode"><option>Selector</option><option>Oracle</option></select></label>
+<label>Policies <select id="scope"><option>Shortlist</option><option>All Bao guards</option></select></label></nav>
+<div id="summary"></div><nav id="tabs"></nav><div id="view"></div><div id="tip" hidden></div>
+<details><summary>Mathematical definitions for every metric</summary>
+<p>For query i, bᵢ is default time, aᵢ bare selector time, tᵢ policy time and oᵢ the minimum candidate time including default. All times are positive seconds. N = 153 per configuration. Let [x]₊ = max(x,0), 𝟙 denote an indicator and |S| the number of elements of S. All sums, means and medians use the current selector, split, DOP and menu.</p>
+<h3>Removed regression and kept benefit</h3>
+<p>Use f(x) = x for absolute comparisons and f(x) = ln(x) for relative comparisons. Define two intermediate sums using every slowdown and improvement, including those below 20%.</p>
+<div class="eq">R<sub>f</sub>(x) = ∑ᵢ [f(xᵢ) − f(bᵢ)]₊<br>B<sub>f</sub>(x) = ∑ᵢ [f(bᵢ) − f(xᵢ)]₊</div>
+<div class="eq">Removed regression (%) = 100 · (1 − R<sub>f</sub>(t) / R<sub>f</sub>(a))<br>Kept benefit (%) = 100 · B<sub>f</sub>(t) / B<sub>f</sub>(a)</div>
+<p>Zero denominators give undefined values (—). No clipping is applied. A guard may select another arm, increasing benefit above 100% or making removed regression negative. The reference always stays within the selected system.</p>
+<h3>Gains and capture</h3>
+<div class="eq">Dᵢ(x) = bᵢ − xᵢ &nbsp; · &nbsp; Lᵢ(x) = ln(bᵢ / xᵢ)<br>
+Mean saved (s) = ∑ᵢ Dᵢ(t) / N &nbsp; · &nbsp; Median saved (s) = medianᵢ Dᵢ(t)<br>
+Geometric speedup (×) = exp(∑ᵢ Lᵢ(t) / N)<br>Median speedup (×) = exp(medianᵢ Lᵢ(t))<br>
+Capture (%) = 100 · (G(t) − c) / (G(r) − c)<br>
+Mean allowed arms = ∑ᵢ |Aᵢ| / N &nbsp; · &nbsp; oᵢ = min<sub>h ∈ Cᵢ</sub> timeᵢ(h)</div>
+<p>G is any of the four gains, c = 0 for seconds or 1 for factors, and r = a for bare or o for oracle. Capture uses signed net gains. A negative denominator reverses the preferred direction. Denominators within 10⁻¹² of zero are treated as zero for capture. Cᵢ is the full ranked list plus default, Aᵢ the allowed subset including default. The guarded oracle uses tᵢ = min<sub>h ∈ Aᵢ</sub> timeᵢ(h).</p>
+<h3>Regression counts and loss severity</h3>
+<div class="eq">S(x) = {i ∣ xᵢ &gt; 1.2 bᵢ} &nbsp; · &nbsp; J = {i ∣ tᵢ &gt; bᵢ}<br>
+Severe count = |S(t)| &nbsp; · &nbsp; Severe (% queries) = 100 · |S(t)| / N<br>
+Severe (% bare count) = 100 · |S(t)| / |S(a)|<br>
+Bare severe repeated (%) = 100 · |S(t) ∩ S(a)| / |S(a)|<br>
+New severe count = |S(t) ∖ S(a)|<br>
+Worst / median loss (s) = max / median over i ∈ J of (tᵢ − bᵢ)<br>
+Worst / median slowdown (×) = max / median over i ∈ J of (tᵢ / bᵢ)</div>
+<p>Empty loss sets have undefined maxima and medians. A timed-out execution contributes 2bᵢ. Default selections use the recorded default time exactly.</p>
+<h3>How the three FCA policies were chosen</h3>
+<div class="eq">Score(p) = (1/12) ∑<sub>k=1…12</sub> [ (r₁ₖ + r₂ₖ)/4 + (r₃ₖ + r₄ₖ + r₅ₖ)/6 ]</div>
+<p>Within each Bao setting k, r is the rank of FCA policy p among the 32 variants. Rank mean seconds saved and geometric speedup descending, then severe count, worst loss and worst slowdown ascending. Empty loss sets rank safest. Average tied ranks and break final ties by original row order. The three lowest scores are fixed for every selector. This retrospective selection uses held-out Bao results.</p>
+</details>
+
+<details><summary>Selector coverage, guard training and Eraser compatibility</summary>
+<p>HERO and FASTgres supply their own ranked candidates at DOP 64. Use the first candidate for bare selection, preserving the original default position or appending default when absent. Empty rankings fall back to default. Query holdout uses five shuffled folds (seed 42) and can expose related templates in training. Family holdout separates templates. Native oracle ceilings cover only the returned candidates and default.</p>
+<p>The Eraser port requires predictions on training and held-out queries including a scored default. Only Bao has paired Eraser outputs. HERO and FASTgres have held-out rankings only. An unavailable Eraser entry contributes no time, rank or point.</p>
+<p>GBDT uses LightGBM with 100 trees, 15 leaves, learning rate 0.05 and a 0.5 severe probability threshold. Inputs are seven hint bits, log(1 + planning milliseconds), log(1 + estimated rows) and the same-plan flag. The last feature is constant in training. FCA and GBDT use changed nondefault training rows from the same fold complement. HERO uses 128 possible masks, FASTgres the 64 with bitmap scans enabled, and Bao the current menu. Only proposed arms and default are eligible at inference.</p>
+<p>GBDT checks the first choice and falls back to default on veto. GBDT pre-screen and all three shortlisted FCA guards take the first passing candidate. For each native selector, the oracle combines the two equivalent GBDT eligibility sets.</p></details>
+<details><summary>FCA rules, Bao menus and replay details</summary>
+<h2>Arm menus and rankings</h2>
+<p>Stock 5, 8 and 26 use prefixes of Bao’s ordered disabled-operator masks <code>0, 64, 34, 98, 32, 3, 5, 19, 99, 33, 96, 2, 66, 37, 53, 20, 49, 1, 21, 18, 48, 65, 67, 36, 101, 35</code>. Zero is default. Bits 6 through 0 disable nested loop, merge join, hash join, bitmap, index-only, index and sequential scans respectively.</p>
+<p>Learned 8 starts at Stock 5. For each training query and DOP, let b be the fastest time among current members. Add the remaining stock mask h maximizing Σ log[b / min(b,tₕ)], break ties by stock order, update b and repeat twice. The archive shares this menu across DOPs. Folds 1–5 add (53,18,48), (53,48,3), (53,48,18), (53,48,18) and (49,18,48). Stock 8 always adds (3,5,19).</p>
+<p>We replay the archive’s 60 seed-0 Bao TCNN rankings and paired Eraser outputs. Each fold holds out complete query families. The archive assigned families with GroupKFold on changed nondefault rows before restricting to 113 JOB and 40 SQ queries. We refit FCA within each fold and DOP. Missing executions flagged as timeouts cost twice that query’s same-DOP default. This proxy can understate losses. Measurements include plan reuse and timing noise. Neither planning nor guard overhead is charged.</p>
+<h2>Concept mining and selection</h2>
+<p>This experiment implements a bounded FCA miner. Each training object is a changed, nondefault query–arm pair from the menu. A positive label means runtime exceeds 1.2 times default. Everything else is treated as non-severe, including mild slowdowns. The archive’s SQL and default-plan attributes describe joins, filters, tables, operator structure, estimated costs and rows.</p>
+<ul>
+<li>By default one context pools the menu and adds hint attributes and their interactions with the default plan. <b>per-arm</b> fits a separate context for each mask and removes both hint groups.</li>
+<li>Intersect the training extents of each single attribute and every pair of attributes. Deduplicate extents and keep those spanning at least three queries with a single label. Take the intersection of all object descriptions in the extent to get its full closed intent. A held-out description matches when it contains every attribute of the intent. Longer generators are outside this search.</li>
+<li>Choose up to eight concepts per class per context, stopping when none adds coverage. The untagged support rule maximizes newly covered training objects. <b>score</b> instead maximizes the sum of excess seconds over default on newly covered severe objects. Safe concepts retain support order. Ties prefer more new objects, larger total support, shorter intent and finally smaller bit mask in alphabetical attribute order. The budget limits redundant rules and gives the two priorities room to differ.</li>
+<li>A severe match vetoes even if safe rules also match. A safe-only match allows. With no matches, <b>strict</b> blocks and <b>lax</b> allows. <b>lazy</b> replaces this last step for both. Intersect the test attributes with each distinct training description, find each intersection’s training extent, deduplicate extents, retain those with ≥3 objects and average their severe shares equally. Allow below 50%. Fall back to the training share if empty, or veto with no training rows. The strict and lax lazy rows therefore coincide.</li>
+<li>Untagged Bao checks the first ranked arm, falling back to default on veto. <b>pre-screen</b> takes the first allowed arm in Bao rank order, including default. Allowed counts always use the full mask as a diagnostic, even for proposal-only decisions. Default always passes.</li>
+</ul>
+<h2>Eraser and the guarded oracle</h2>
+<p>Eraser counts pairwise wins when Bao prefers an arm and the segment model assigns confidence ≥0.9. Most wins takes priority, then lowest predicted latency. Default wins a tie with the winner. The port skips unparseable plans and can fall back to default. The main run disables unseen-feature filtering. Eraser S1 enables all four unseen-category filters and returned default throughout. Calibrating these switches would require live shifted queries.</p>
+<p>For the separate oracle experiment, select the fastest measured arm passing each guard, always including default. Eraser’s interface exposes only its winning arm, so this set contains at most two arms. This measures opportunity left by the interface, including its narrower choice set. Pre-screen changes Bao’s search only and is collapsed here. Unrestricted supplies the menu ceiling. No regression or Bao comparison is made in this experiment.</p>
+</details>
+
+</main><script>
+const [data,top3,gain,risk,width,hero,coverage]=##DATA##;
+const $=id=>document.getElementById(id), colors=['#263d55','#d65e24','#008776','#5163bc','#ad4380','#995711','#1672a1','#7e533f','#537120','#8997a2'];
+
+let tab='Benefit and regression',rows,keys,bao,order='',direction=1,sel,oracle,full;
+function fmt(x){return x==null?'—':x===0?'0':Math.abs(x)<.001?x.toPrecision(3):Number(x.toFixed(4)).toLocaleString('en-US',{maximumFractionDigits:4})}
+const dot=i=>'<span class="dot" style="background:'+colors[i]+'"></span>';
+
+function featured(){return oracle?rows.map(r=>r.Policy):['Bare '+sel,...(bao?['Eraser']:[]),...top3,'GBDT','GBDT pre-screen']}
+function refresh(){
+sel=$('selector').value;bao=sel==='Bao';oracle=$('mode').value==='Oracle';
+for(let id of ['menu','dop','scope'])$(id).parentNode.hidden=!bao;
+$('split').disabled=bao;
+let split=bao?'family':$('split').value,d=bao?$('dop').value:'64',m=bao?$('menu').value:'Native';
+if(bao)$('split').value='family';
+full=bao&&$('scope').selectedIndex===1;
+rows=data[[sel,split,d,m,$('mode').value].join('|')];
+if(!full&&bao){
+let names=oracle?['Unrestricted','Eraser',...top3.map(x=>x.replace(' pre-screen','')),'GBDT']:featured();
+rows=names.map(n=>rows.find(r=>r.Policy===n))}
+keys=Object.keys(rows[0]).slice(1);
+let tabs=oracle?['Gains','Oracle capture']:['Benefit and regression','Trade-off plots','Gains','Oracle capture','Bare capture','Regressions','Scatterplots','Bar charts'];
+if(!tabs.includes(tab))tab=tabs[0];
+$('tabs').innerHTML=tabs.map(t=>'<button class="'+(t===tab?'active':'')+'" onclick="tab=this.innerText;order=null;refresh()">'+t+'</button>').join('');
+let n=coverage[[sel,split,d,m,$("mode").value].join("|")];
+$('summary').innerHTML='<h2>'+sel+' · DOP '+d+' · '+(bao?m:split+' holdout')+' · '+(oracle?'Guarded oracle':'Selector decisions')+'</h2><p>153 queries · 113 JOB and 40 SQ · execution time only'+(bao?'':' · '+n+' nonempty rankings')+'</p>'+
+(!bao?'<p class="note">Eraser is unavailable. The archived rankings lack the required training and default scores.</p>':'')+
+(!bao&&!n?'<section>Every query used default. Both reference sums are zero, so neither removal nor retention is defined. Choose individual query holdout for measurable ratios.</section>':'');
+if(tab==='Bar charts')bars();else if(tab==='Scatterplots')scatter();else if(tab==='Trade-off plots')trade();else table()
+}
+function trade(){
+tips=[];$('view').innerHTML='<div class="legend">'+[...featured(),...(full?['Other policies']:[])].map((n,i)=>'<b>'+dot(i)+n+'</b>').join('')+'</div><p class="note">Higher and farther right is better. Hover or tap to see coincident policies. Undefined pairs are omitted.</p><div class="pair">'+plot(hero[0],hero[1])+plot(hero[2],hero[3])+'</div>'}
+function lower(k){return risk.includes(k)||(['bare','oracle'].some(ref=>k.includes('/ '+ref)&&rows[0][gain[keys.indexOf(k)%4]]<(keys.indexOf(k)%4<2?0:1)&&ref==='bare'))}
+function table(){
+let cols=tab==='Benefit and regression'?hero:tab==='Gains'?[...gain,width]:tab==='Regressions'?risk:keys.filter(k=>k.includes('/ '+tab.split(' ')[0].toLowerCase()));
+let best=cols.map(k=>{let v=rows.slice(oracle?1:0).map(r=>r[k]).filter(x=>x!=null);return lower(k)?Math.min(...v):Math.max(...v)});
+let lines=[...rows];if(!bao)lines.push({Policy:'Eraser (unavailable)'});if(order)lines.sort((a,b)=>a[order]==null?1:b[order]==null?-1:direction*(typeof a[order]==='string'?a[order].localeCompare(b[order]):a[order]-b[order]));
+$('view').innerHTML='<p class="note">A dash indicates missing or undefined data. Green marks the best values before rounding. The unrestricted oracle is excluded. Click a heading to sort. ↓ favors lower values.'+(tab==='Bare capture'?' A negative bare gain reverses the preferred direction.':'')+'</p><div class="scroll"><table><thead><tr>'+['Policy',...cols].map(k=>'<th onclick="sortBy(\''+k+'\')">'+k+(k==='Policy'?'':lower(k)?' ↓':' ↑')+'</th>').join('')+'</tr></thead><tbody>'+lines.map(r=>'<tr class="'+(r.Policy==='Unrestricted'?'bench':'')+'"><td>'+r.Policy+'</td>'+cols.map((k,i)=>'<td title="'+(r[k]??'Undefined')+'" class="'+(r[k]!=null&&r[k]===best[i]?'best':'')+'">'+fmt(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+}
+function sortBy(k){direction=order===k?-direction:lower(k)||k==='Policy'?1:-1;order=k;table()}
+function bars(){
+let names=featured(),labels=['Bare','Eraser','F1','F2','F3','GBDT','GBDT PS'],rs=names.map(n=>rows.find(r=>r.Policy===n));if(!bao)labels.splice(1,1);
+$('view').innerHTML='<div class="legend">'+names.map((n,i)=>'<b>'+dot(i)+labels[i]+' · '+n+'</b>').join('')+'</div><p class="note">Bars start at zero. Each metric has its own scale. For signed capture, check the reference gain before interpreting the direction.</p><div class="grid">'+keys.map(k=>{
+let v=rs.map(r=>r[k]),lo=Math.min(0,...v),hi=Math.max(0,...v),s=100/(hi-lo||1);
+return '<article><h3>'+k+(lower(k)?' ↓':' ↑')+'</h3>'+v.map((x,i)=>'<div class="bar"><span>'+labels[i]+'</span><div class="track"><i style="border-left:1px solid #789;left:'+(-lo*s)+'%"></i><i style="background:'+colors[i]+';left:'+((Math.min(0,x)-lo)*s)+'%;width:'+Math.abs(x*s)+'%"></i></div><span>'+fmt(x)+'</span></div>').join('')+'</article>'}).join('')+'</div>'
+}
+let tips=[];
+function showTip(i,e){let t=$('tip');t.innerText=tips[i];t.hidden=false;t.style.left=Math.max(0,Math.min(innerWidth-t.offsetWidth-5,e.clientX+10))+'px';t.style.top=Math.max(0,Math.min(innerHeight-t.offsetHeight-5,e.clientY+10))+'px'}
+function plot(x,y){
+let groups=new Map();
+for(let r of rows){
+if(r[x]==null||r[y]==null)continue;
+let k=r[x]+','+r[y];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+let title='<article><h3>'+y+'</h3>';
+if(!groups.size)return title+'<p>No defined pairs for this reference.</p></article>';
+function limits(k){let v=rows.map(r=>r[k]).filter(x=>x!=null),l=Math.min(...v),h=Math.max(...v),p=(h-l)*.07||.05;return [l-p,h+p]}
+let [a,b]=limits(x),[c,d]=limits(y),X=z=>67+325*(z-a)/(b-a),Y=z=>213-194*(z-c)/(d-c);
+let svg='<svg viewBox="0 0 425 264" role="img" aria-label="'+y+' versus '+x+'">';
+for(let j=0;j<=4;j++){
+let u=a+(b-a)*j/4,v=c+(d-c)*j/4;
+svg+='<path stroke="#dce4e8" d="M67 '+Y(v)+'H392 M'+X(u)+' 19V213"/><text x="60" y="'+(Y(v)+4)+'" text-anchor="end">'+Number(v.toPrecision(4))+'</text><text x="'+X(u)+'" y="231" text-anchor="middle">'+Number(u.toPrecision(4))+'</text>'}
+for(let rs of groups.values()){
+let r=rs[0],ids=rs.map(z=>featured().indexOf(z.Policy)).filter(i=>i>=0),i=ids.length?Math.min(...ids):featured().length;
+let id=tips.push(x+' = '+fmt(r[x])+'\n'+y+' = '+fmt(r[y])+'\n'+rs.map(z=>z.Policy).join('\n'))-1;
+svg+='<circle cx="'+X(r[x])+'" cy="'+Y(r[y])+'" r="'+(i===featured().length?4.3:6)+'" fill="'+colors[i]+'" stroke="white" onpointerenter="showTip('+id+',event)" onpointerleave="$(\'tip\').hidden=true" onclick="showTip('+id+',event)"/>'
+}
+return title+svg+'<text x="230" y="255" text-anchor="middle">'+x+'</text></svg></article>'
+}
+function scatter(){
+tips=[];
+$('view').innerHTML='<div class="legend">'+[...featured(),...(full?['Other policies']:[])].map((n,i)=>'<b>'+dot(i)+n+'</b>').join('')+'</div><nav><select id="type"><option>Absolute</option><option>Relative</option></select><select id="ref"><option>Speedup</option><option>Oracle capture</option><option>Bare capture</option></select></nav><p class="note">Hover over points for all overlapping policies. Risk increases to the right. Undefined pairs are omitted. For a negative bare gain, lower capture is better.</p><div id="plots" class="grid"></div>';
+function draw(){tips=[];let rel=$('type').selectedIndex,ix=$('ref').selectedIndex*4+rel*2;
+$('plots').innerHTML=keys.slice(ix,ix+2).map(y=>[risk[2],risk[3],risk[5+rel*2],risk[6+rel*2]].map(x=>plot(x,y)).join('')).join('')}
+$('type').onchange=$('ref').onchange=draw;draw()
+}
+
+for(let id of ['selector','split','menu','mode','dop','scope'])$(id).onchange=()=>{order=null;refresh()};refresh()
+</script></html>
